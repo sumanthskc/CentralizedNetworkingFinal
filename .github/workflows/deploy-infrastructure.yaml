@@ -34,13 +34,13 @@ jobs:
       ###############################################################
       - name: Upload spoke-vpc.yaml to S3
         run: |
-          aws s3 cp cloudformation/Spoke/spoke-vpc.yaml \
+          aws s3 cp cloudformation/spoke/spoke-vpc.yaml \
             s3://${S3_BUCKET}/networking/spoke-vpc.yaml \
             --region $AWS_REGION
 
       - name: Upload orchestrator.yaml to S3
         run: |
-          aws s3 cp cloudformation/orchestrator.yaml \
+          aws s3 cp cloudformation/hub/orchestrator.yaml \
             s3://${S3_BUCKET}/networking/orchestrator.yaml \
             --region $AWS_REGION
 
