@@ -1,0 +1,74 @@
+name: Deploy Hub + Spokes Infra
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'cloudformation/**/*.yaml'
+      - '.github/workflows/deploy-infrastructure.yml'
+
+env:
+  AWS_REGION: ${{secrets.AWS_REGION}}
+  S3_BUCKET: ${{ secrets.S3_BUCKET_NAME }}
+  SPOKEA: ${{ secrets.SPOKEA }}
+  SPOKEB: ${{ secrets.SPOKEB }}
+
+jobs:
+  deploy-hub:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      ###############################################################
+      # STEP 1: Upload Spoke + Orchestrator templates to S3
+      ###############################################################
+      - name: Upload spoke-vpc.yaml to S3
+        run: |
+          aws s3 cp cloudformation/Spoke/spoke-vpc.yaml \
+            s3://${S3_BUCKET}/networking/spoke-vpc.yaml \
+            --region $AWS_REGION
+
+      - name: Upload orchestrator.yaml to S3
+        run: |
+          aws s3 cp cloudformation/orchestrator.yaml \
+            s3://${S3_BUCKET}/networking/orchestrator.yaml \
+            --region $AWS_REGION
+
+      - name: Echo uploaded template URLs
+        run: |
+          echo "Spoke Template URL: s3://${S3_BUCKET}/networking/spoke-vpc.yaml"
+          echo "Orchestrator URL: s3://${S3_BUCKET}/networking/orchestrator.yaml"
+
+      ###############################################################
+      # STEP 2: Deploy Hub Stack (VPC + TGW + Nested Orchestrator)
+      ###############################################################
+      - name: Deploy Hub (creates TGW + orchestrator)
+        run: |
+          aws cloudformation deploy \
+            --stack-name hub-root \
+            --template-file cloudformation/hub/centralized-vpc.yaml \
+            --capabilities CAPABILITY_NAMED_IAM CAPABILITY_IAM \
+            --parameter-overrides \
+              EnvironmentName=Hub \
+              SpokeTemplateURL=https://s3.${AWS_REGION}.amazonaws.com/${S3_BUCKET}/networking/spoke-vpc.yaml \
+              OrchestratorTemplateURL=https://s3.${AWS_REGION}.amazonaws.com/${S3_BUCKET}/networking/orchestractor.yaml \
+              SpokeAAccountId=${SPOKEA} \
+              SpokeBAccountId=${SPOKEB} \
+            --no-fail-on-empty-changeset \
+            --region $AWS_REGION
+
+      ###############################################################
+      # STEP 3: Confirmation
+      ###############################################################
+      - name: Confirm deployment
+        run: echo "Hub + Orchestrator deployment completed successfully."

@@ -1,0 +1,71 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Creates StackSets that deploy Spoke VPCs into multiple accounts.
+
+Parameters:
+  HubTransitGatewayId:
+    Type: String
+  SpokeTemplateURL:
+    Type: String
+  SpokeAAccountId:
+    Type: String
+  SpokeBAccountId:
+    Type: String
+
+Resources:
+
+  SpokeVPCStackSet:
+    Type: AWS::CloudFormation::StackSet
+    Properties:
+      StackSetName: Spoke-VPC-Infrastructure
+      PermissionModel: SELF_MANAGED
+
+      AdministrationRoleARN: !Sub "arn:aws:iam::${AWS::AccountId}:role/AWSCloudFormationStackSetAdministrationRole"
+      ExecutionRoleName: AWSCloudFormationStackSetExecutionRoleSumanth
+
+      TemplateURL: !Ref SpokeTemplateURL
+
+      Parameters:
+        - ParameterKey: HubVpcCIDR
+          ParameterValue: 10.0.0.0/16
+        - ParameterKey: TransitGatewayId
+          ParameterValue: !Ref HubTransitGatewayId
+
+      OperationPreferences:
+        FailureToleranceCount: 0
+        MaxConcurrentCount: 2
+        RegionConcurrencyType: PARALLEL
+
+      StackInstancesGroup:
+        - DeploymentTargets:
+            AccountIds:
+              - !Ref SpokeAAccountId
+          Regions:
+            - !Ref AWS::Region
+          ParameterOverrides:
+            - ParameterKey: EnvironmentName
+              ParameterValue: SpokeA
+            - ParameterKey: VpcCIDR
+              ParameterValue: 10.1.0.0/16
+            - ParameterKey: PublicSubnetCIDR
+              ParameterValue: 10.1.1.0/24
+            - ParameterKey: PrivateSubnetCIDR
+              ParameterValue: 10.1.11.0/24
+            - ParameterKey: OtherSpokeCIDR
+              ParameterValue: 10.2.0.0/16
+
+        - DeploymentTargets:
+            AccountIds:
+              - !Ref SpokeBAccountId
+          Regions:
+            - !Ref AWS::Region
+          ParameterOverrides:
+            - ParameterKey: EnvironmentName
+              ParameterValue: SpokeB
+            - ParameterKey: VpcCIDR
+              ParameterValue: 10.2.0.0/16
+            - ParameterKey: PublicSubnetCIDR
+              ParameterValue: 10.2.1.0/24
+            - ParameterKey: PrivateSubnetCIDR
+              ParameterValue: 10.2.11.0/24
+            - ParameterKey: OtherSpokeCIDR
+              ParameterValue: 10.1.0.0/16
